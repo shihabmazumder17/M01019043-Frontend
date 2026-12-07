@@ -87,9 +87,10 @@
         </div>
 
         <p v-if="loading">Loading lessons...</p>
+        <p v-else-if="searching">Searching lessons...</p>
         <p v-else-if="sortedLessons.length === 0">No lessons found.</p>
 
-        <div class="lessons">
+        <div class="lessons" v-if="!searching">
             <div class="card" v-for="lesson in sortedLessons" :key="lesson._id">
                 <img :src="serverURL + '/images/' + lesson.image" :alt="lesson.topic">
                 <h2>{{ lesson.topic }}</h2>
@@ -151,6 +152,7 @@ Vue.createApp({
             search: "", name: "", phone: "",
             searchIds: null,
             searchRequest: 0,
+            searching: false,
             message: "", error: "",
             loading: false, submitting: false, blocked: false
         };
@@ -209,11 +211,15 @@ Vue.createApp({
     methods: {
         searchLessons() {
             let request = ++this.searchRequest;
+            this.searching = false;
 
             if (this.search.trim() === "") {
                 this.searchIds = null;
+                if (this.error === "Search failed.") this.error = "";
                 return;
             }
+
+            this.searching = true;
 
             fetch(this.serverURL + "/search?q=" + encodeURIComponent(this.search))
                 .then(response => {
@@ -230,6 +236,11 @@ Vue.createApp({
                     if (request === this.searchRequest) {
                         this.searchIds = [];
                         this.error = "Search failed.";
+                    }
+                })
+                .finally(() => {
+                    if (request === this.searchRequest) {
+                        this.searching = false;
                     }
                 });
         },
@@ -328,3 +339,4 @@ Vue.createApp({
 </script>
 </body>
 </html>
+
