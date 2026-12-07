@@ -87,7 +87,9 @@
                 <p>Price: £{{ lesson.price }}</p>
                 <p>Quantity: {{ cartCount(lesson._id) }}</p>
             </div>
-            <button class="remove" @click="removeFromCart(lesson)" :disabled="submitting">Remove</button>
+            <button class="remove" @click="removeFromCart(lesson)" :disabled="submitting">
+                Remove
+            </button>
         </div>
 
         <h2>Total: £{{ cartTotal }}</h2>
@@ -119,6 +121,8 @@ Vue.createApp({
             showCart: false,
             sortBy: "topic", sortOrder: "asc",
             search: "", name: "", phone: "",
+            searchIds: null,
+            searchRequest: 0,
             message: "", error: "",
             loading: false, submitting: false, blocked: false
         };
@@ -126,19 +130,20 @@ Vue.createApp({
 
     computed: {
         sortedLessons() {
-            let keyword = this.search.toLowerCase().trim();
             let result = this.lessons.filter(lesson =>
-                [lesson.topic, lesson.location, lesson.price, lesson.space]
-                    .some(value => String(value).toLowerCase().includes(keyword))
+                this.searchIds === null ||
+                this.searchIds.includes(lesson._id)
             );
 
             return result.sort((a, b) => {
                 let x = a[this.sortBy];
                 let y = b[this.sortBy];
+
                 if (typeof x === "string") {
                     x = x.toLowerCase();
                     y = y.toLowerCase();
                 }
+
                 let order = x > y ? 1 : x < y ? -1 : 0;
                 return this.sortOrder === "asc" ? order : -order;
             });
@@ -162,7 +167,40 @@ Vue.createApp({
         }
     },
 
+    watch: {
+        search() {
+            this.searchLessons();
+        }
+    },
+
     methods: {
+        searchLessons() {
+            let request = ++this.searchRequest;
+
+            if (this.search.trim() === "") {
+                this.searchIds = null;
+                return;
+            }
+
+            fetch(this.serverURL + "/search?q=" + encodeURIComponent(this.search))
+                .then(response => {
+                    if (!response.ok) throw new Error("Search failed");
+                    return response.json();
+                })
+                .then(data => {
+                    if (request === this.searchRequest) {
+                        this.searchIds = data.map(lesson => lesson._id);
+                        if (this.error === "Search failed.") this.error = "";
+                    }
+                })
+                .catch(err => {
+                    if (request === this.searchRequest) {
+                        this.searchIds = [];
+                        this.error = "Search failed.";
+                    }
+                });
+        },
+
         async fetchLessons() {
             this.loading = true;
             try {
@@ -175,6 +213,7 @@ Vue.createApp({
                 this.loading = false;
             }
         },
+
         addToCart(lesson) {
             if (lesson.space > 0) {
                 this.cart.push(lesson._id);
@@ -182,9 +221,11 @@ Vue.createApp({
                 this.message = "";
             }
         },
+
         cartCount(id) {
             return this.cart.filter(item => item === id).length;
         },
+
         removeFromCart(lesson) {
             let index = this.cart.indexOf(lesson._id);
             if (index !== -1) {
@@ -192,6 +233,7 @@ Vue.createApp({
                 lesson.space++;
             }
         },
+
         async updateLesson(lesson) {
             let response = await fetch(this.serverURL + "/lessons/" + lesson._id, {
                 method: "PUT",
@@ -200,6 +242,7 @@ Vue.createApp({
             });
             if (!response.ok) throw new Error("Could not update spaces");
         },
+
         async checkout() {
             if (!this.canCheckout) return;
             this.submitting = true;
@@ -230,6 +273,7 @@ Vue.createApp({
                 this.name = "";
                 this.phone = "";
                 this.search = "";
+                this.searchIds = null;
                 this.showCart = false;
                 this.message = "Your order has been submitted successfully!";
                 await this.fetchLessons();
