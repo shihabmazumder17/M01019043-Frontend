@@ -26,6 +26,14 @@
         .error { color: red; }
         .message { color: green; text-align: center; }
         [v-cloak] { display: none; }
+
+        @media (max-width: 600px) {
+            body { margin: 10px; }
+            .card { width: 100%; }
+            .cart-item { flex-direction: column; }
+            .cart-button { text-align: center; }
+            .cart { padding: 15px; }
+        }
     </style>
 </head>
 
