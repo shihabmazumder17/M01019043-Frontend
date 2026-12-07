@@ -1,44 +1,330 @@
 
-<style>
-    body { font-family: Arial, sans-serif; background: #f0f4f8; margin: 20px; }
-    h1 { text-align: center; color: #23466b; }
-    h2, h3 { color: #23466b; text-transform: capitalize; }
-    .controls { text-align: center; margin: 20px; }
-    .cart-button { text-align: right; }
-    .lessons { display: flex; flex-wrap: wrap; justify-content: center; gap: 20px; }
-    .card { background: white; padding: 20px; width: 230px; border-radius: 10px; text-align: center; border: 1px solid #ddd; }
-    img { width: 100px; height: 100px; object-fit: contain; }
-    button { background: #23466b; color: white; padding: 10px 20px; border: none; border-radius: 5px; cursor: pointer; }
-    button:disabled { background: grey; cursor: not-allowed; }
-    input, select { padding: 10px; margin: 5px; border: 1px solid #ccc; border-radius: 5px; }
-    .cart { max-width: 800px; margin: auto; background: white; padding: 25px; border-radius: 10px; }
-    .cart-item { display: flex; align-items: center; flex-wrap: wrap; gap: 20px; padding: 15px; border-bottom: 1px solid #ddd; }
-    .details { flex: 1; }
-    .remove { background: #c0392b; }
-    .error { color: red; }
-    .message { color: green; text-align: center; }
-    [v-cloak] { display: none; }
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>After School Club</title>
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
 
-    @media (max-width: 600px) {
-        body { margin: 10px; }
-        .card { width: 100%; }
-        .cart-item { flex-direction: column; }
-        .cart-button { text-align: center; }
-        .cart { padding: 15px; }
-    }
+    <style>
+        body { font-family: Arial, sans-serif; background: #f0f4f8; margin: 20px; }
+        h1 { text-align: center; color: #23466b; }
+        h2, h3 { color: #23466b; text-transform: capitalize; }
+        .controls { text-align: center; margin: 20px; }
+        .cart-button { text-align: right; }
+        .lessons { display: flex; flex-wrap: wrap; justify-content: center; gap: 20px; }
+        .card { background: white; padding: 20px; width: 230px; border-radius: 10px; text-align: center; border: 1px solid #ddd; }
+        img { width: 100px; height: 100px; object-fit: contain; }
+        button { background: #23466b; color: white; padding: 10px 20px; border: none; border-radius: 5px; cursor: pointer; }
+        button:disabled { background: grey; cursor: not-allowed; }
+        input, select { padding: 10px; margin: 5px; border: 1px solid #ccc; border-radius: 5px; }
+        .cart { max-width: 800px; margin: auto; background: white; padding: 25px; border-radius: 10px; }
+        .cart-item { display: flex; align-items: center; flex-wrap: wrap; gap: 20px; padding: 15px; border-bottom: 1px solid #ddd; }
+        .details { flex: 1; }
+        .remove { background: #c0392b; }
+        .error { color: red; }
+        .message { color: green; text-align: center; }
+        [v-cloak] { display: none; }
 
-    .cart label {
-        display: block;
-        margin-top: 10px;
-    }
+        @media (max-width: 600px) {
+            body { margin: 10px; }
+            .card { width: 100%; }
+            .cart-item { flex-direction: column; }
+            .cart-button { text-align: center; }
+            .cart { padding: 15px; }
+        }
 
-    .cart input {
-        width: 100%;
-        max-width: 350px;
-        box-sizing: border-box;
-    }
+        .cart label {
+            display: block;
+            margin-top: 10px;
+        }
 
-    .cart label input {
-        display: block;
+        .cart input {
+            width: 100%;
+            max-width: 350px;
+            box-sizing: border-box;
+        }
+
+        .cart label input {
+            display: block;
+        }
+    </style>
+</head>
+
+<body>
+<div id="app" v-cloak>
+    <h1>After School Club</h1>
+    <p class="message">{{ message }}</p>
+    <p class="error">{{ error }}</p>
+
+    <div class="cart-button">
+        <button @click="showCart = !showCart"
+                :disabled="submitting || (cart.length === 0 && !showCart)">
+            {{ showCart ? 'Back to Lessons' : 'Shopping Cart' }} ({{ cart.length }})
+        </button>
+    </div>
+
+    <div v-if="!showCart">
+        <div class="controls">
+            <input v-model="search" placeholder="Search lessons..." aria-label="Search lessons">
+
+            <button @click="search = ''" :disabled="!search">
+                Clear Search
+            </button>
+
+            <label>Sort by:</label>
+            <select v-model="sortBy">
+                <option value="topic">Subject</option>
+                <option value="location">Location</option>
+                <option value="price">Price</option>
+                <option value="space">Spaces</option>
+            </select>
+            <select v-model="sortOrder" aria-label="Sort order">
+                <option value="asc">Ascending</option>
+                <option value="desc">Descending</option>
+            </select>
+        </div>
+
+        <p v-if="loading">Loading lessons...</p>
+        <p v-else-if="sortedLessons.length === 0">No lessons found.</p>
+
+        <div class="lessons">
+            <div class="card" v-for="lesson in sortedLessons" :key="lesson._id">
+                <img :src="serverURL + '/images/' + lesson.image" :alt="lesson.topic">
+                <h2>{{ lesson.topic }}</h2>
+                <p>Location: {{ lesson.location }}</p>
+                <p>Price: £{{ lesson.price }}</p>
+                <p>Spaces: {{ lesson.space }}</p>
+                <button @click="addToCart(lesson)" :disabled="lesson.space <= 0 || loading">
+                    Add to Cart
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div v-else class="cart">
+        <h2>Shopping Cart</h2>
+        <p v-if="cart.length === 0">Your shopping cart is empty.</p>
+
+        <div class="cart-item" v-for="lesson in cartLessons" :key="lesson._id">
+            <img :src="serverURL + '/images/' + lesson.image" :alt="lesson.topic">
+            <div class="details">
+                <h3>{{ lesson.topic }}</h3>
+                <p>Location: {{ lesson.location }}</p>
+                <p>Price: £{{ lesson.price }}</p>
+                <p>Quantity: {{ cartCount(lesson._id) }}</p>
+            </div>
+            <button class="remove" @click="removeFromCart(lesson)" :disabled="submitting">
+                Remove
+            </button>
+        </div>
+
+        <h2>Total: £{{ cartTotal }}</h2>
+        <hr>
+        <h2>Checkout</h2>
+
+        <label>Name:
+            <input v-model="name" placeholder="Enter name" :disabled="submitting">
+        </label>
+        <p class="error" v-if="name && !validName">Letters only please.</p>
+        <br>
+        <label>Phone:
+            <input type="tel" v-model="phone" placeholder="Enter phone" :disabled="submitting">
+        </label>
+        <p class="error" v-if="phone && !validPhone">Numbers only please.</p>
+        <br>
+        <button @click="checkout" :disabled="!canCheckout">
+            {{ submitting ? 'Submitting...' : 'Checkout' }}
+        </button>
+    </div>
+</div>
+
+<script>
+Vue.createApp({
+    data() {
+        return {
+            serverURL: "https://m01019043-backend.onrender.com",
+            lessons: [], cart: [],
+            showCart: false,
+            sortBy: "topic", sortOrder: "asc",
+            search: "", name: "", phone: "",
+            searchIds: null,
+            searchRequest: 0,
+            message: "", error: "",
+            loading: false, submitting: false, blocked: false
+        };
+    },
+
+    computed: {
+        sortedLessons() {
+            let result = this.lessons.filter(lesson =>
+                this.searchIds === null ||
+                this.searchIds.includes(lesson._id)
+            );
+
+            return result.sort((a, b) => {
+                let x = a[this.sortBy];
+                let y = b[this.sortBy];
+
+                if (typeof x === "string") {
+                    x = x.toLowerCase();
+                    y = y.toLowerCase();
+                }
+
+                let order = x > y ? 1 : x < y ? -1 : 0;
+                return this.sortOrder === "asc" ? order : -order;
+            });
+        },
+
+        cartLessons() {
+            return this.lessons.filter(lesson => this.cart.includes(lesson._id));
+        },
+
+        cartTotal() {
+            return this.cartLessons.reduce((total, lesson) =>
+                total + lesson.price * this.cartCount(lesson._id), 0);
+        },
+
+        validName() {
+            return /^[a-zA-Z]+$/.test(this.name);
+        },
+
+        validPhone() {
+            return /^[0-9]+$/.test(this.phone);
+        },
+
+        canCheckout() {
+            return this.validName && this.validPhone &&
+                this.cart.length > 0 && !this.submitting && !this.blocked;
+        }
+    },
+
+    watch: {
+        search() {
+            this.searchLessons();
+        }
+    },
+
+    methods: {
+        searchLessons() {
+            let request = ++this.searchRequest;
+
+            if (this.search.trim() === "") {
+                this.searchIds = null;
+                return;
+            }
+
+            fetch(this.serverURL + "/search?q=" + encodeURIComponent(this.search))
+                .then(response => {
+                    if (!response.ok) throw new Error("Search failed");
+                    return response.json();
+                })
+                .then(data => {
+                    if (request === this.searchRequest) {
+                        this.searchIds = data.map(lesson => lesson._id);
+                        if (this.error === "Search failed.") this.error = "";
+                    }
+                })
+                .catch(err => {
+                    if (request === this.searchRequest) {
+                        this.searchIds = [];
+                        this.error = "Search failed.";
+                    }
+                });
+        },
+
+        async fetchLessons() {
+            this.loading = true;
+            try {
+                let response = await fetch(this.serverURL + "/lessons");
+                if (!response.ok) throw new Error("Could not load lessons");
+                this.lessons = await response.json();
+            } catch (err) {
+                this.error = "Could not load lessons. Check the server.";
+            } finally {
+                this.loading = false;
+            }
+        },
+
+        addToCart(lesson) {
+            if (lesson.space > 0) {
+                this.cart.push(lesson._id);
+                lesson.space--;
+                this.message = "";
+            }
+        },
+
+        cartCount(id) {
+            return this.cart.filter(item => item === id).length;
+        },
+
+        removeFromCart(lesson) {
+            let index = this.cart.indexOf(lesson._id);
+            if (index !== -1) {
+                this.cart.splice(index, 1);
+                lesson.space++;
+            }
+        },
+
+        async updateLesson(lesson) {
+            let response = await fetch(this.serverURL + "/lessons/" + lesson._id, {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ space: lesson.space })
+            });
+            if (!response.ok) throw new Error("Could not update spaces");
+        },
+
+        async checkout() {
+            if (!this.canCheckout) return;
+            this.submitting = true;
+            this.error = "";
+            this.message = "";
+            let saved = false;
+
+            try {
+                let response = await fetch(this.serverURL + "/orders", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        name: this.name,
+                        phone: this.phone,
+                        lessonIDs: this.cart,
+                        spaces: this.cart.length
+                    })
+                });
+
+                if (!response.ok) throw new Error("Order failed");
+                saved = true;
+
+                for (let lesson of this.cartLessons) {
+                    await this.updateLesson(lesson);
+                }
+
+                this.cart = [];
+                this.name = "";
+                this.phone = "";
+                this.search = "";
+                this.searchIds = null;
+                this.showCart = false;
+                this.message = "Your order has been submitted successfully!";
+                await this.fetchLessons();
+            } catch (err) {
+                this.blocked = true;
+                this.error = saved
+                    ? "Order saved but spaces could not be updated. Do not submit again."
+                    : "Checkout failed. Check the database before trying again.";
+            } finally {
+                this.submitting = false;
+            }
+        }
+    },
+
+    created() {
+        this.fetchLessons();
     }
-</style>
+}).mount("#app");
+</script>
+</body>
+</html>
